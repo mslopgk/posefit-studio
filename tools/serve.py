@@ -31,6 +31,11 @@ EXTRA_TYPES = {
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):
+    # 기본값은 HTTP/1.0 이라 응답마다 연결을 끊는다. 터널(cloudflared) 뒤에서
+    # 동시 요청이 몰리면 이미지 일부가 실패하므로 keep-alive 를 켠다.
+    # SimpleHTTPRequestHandler 는 파일 응답에 Content-Length 를 정확히 실어 주므로 안전하다.
+    protocol_version = 'HTTP/1.1'
+
     def end_headers(self):
         # 개발 중에는 무조건 새로 받아 온다.
         self.send_header('Cache-Control', 'no-store, must-revalidate')
