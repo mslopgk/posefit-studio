@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>포즈핏 스튜디오 · 시각 테스트</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 22px 26px 40px;
+    background: #08090c; color: #e9edf3;
+    font: 14px/1.5 'Pretendard Variable', Pretendard, -apple-system,
+      'Malgun Gothic', system-ui, sans-serif;
+  }
+  h1 { font-size: 17px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .sub { font-size: 12px; color: #6d7684; margin: 0 0 18px; }
+  h2 {
+    font-size: 12.5px; font-weight: 640; margin: 24px 0 9px;
+    padding-bottom: 6px; border-bottom: 1px solid #1d242e; color: #e9edf3;
+  }
+  h2 span { color: #6d7684; font-weight: 400; margin-left: 7px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .tile { width: 176px; }
+  .tile canvas {
+    display: block; width: 176px; height: auto;
+    border-radius: 8px; border: 1px solid #1d242e; background: #0f1319;
+  }
+  .cap {
+    margin-top: 5px; font-size: 10.5px; line-height: 1.35; color: #9ba5b4;
+    display: flex; align-items: baseline; gap: 5px;
+  }
+  .cap b { font-weight: 580; color: #e9edf3; }
+  .badge {
+    margin-left: auto; flex: none;
+    font: 600 9.5px/1 ui-monospace, monospace;
+    padding: 3px 5px; border-radius: 4px;
+  }
+  .ok { background: rgb(95 211 141 / .16); color: #5fd38d; }
+  .bad { background: rgb(244 119 107 / .18); color: #f4776b; }
+  .warn { background: rgb(255 179 64 / .16); color: #ffb340; }
+  #summary {
+    position: sticky; top: 0; z-index: 5;
+    margin: 0 0 6px; padding: 10px 13px;
+    background: #0b0e12; border: 1px solid #262e3a; border-radius: 10px;
+    font: 12.5px/1.5 ui-monospace, monospace; white-space: pre-wrap;
+  }
+</style>
+</head>
+<body>
+<h1>포즈핏 스튜디오 · 시각 테스트</h1>
+<p class="sub">
+  실제 렌더 경로(<code>src/render/scene.js</code>)를 그대로 호출해 조합별 결과를 한 장에 모은다.
+  앱 화면과 같은 코드이므로 여기서 정상이면 앱에서도 정상이다.
+</p>
+<div id="summary">준비 중…</div>
+<div id="out"></div>
+
+<script type="module">
+import { DEFAULTS } from '../src/state.js';
+import { PoseEngine } from '../src/pose.js';
+import { createCompositor } from '../src/render/background.js';
+import { createOutfitLibrary } from '../src/render/outfitImage.js';
+import { renderScene } from '../src/render/scene.js';
+import { SAMPLES, sampleSrc, sampleById } from '../src/sources.js';
+
+const out = document.getElementById('out');
+const summary = document.getElementById('summary');
+const compositor = createCompositor();
+const outfitLib = createOutfitLibrary();
+const pose = new PoseEngine();
+
+const TILE_H = 240;
+const log = [];
+let passed = 0;
+let failed = 0;
+
+function note(line, bad = false) {
+  log.push((bad ? '✗ ' : '· ') + line);
+  summary.textContent = log.join('\n');
+}
+
+function loadImage(src) {
+  return new Promise((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error(src));
+    im.src = src;
+  });
+}
+
+/** 의상 이미지가 실제로 준비될 때까지 기다린다 (도식 대체본이 찍히지 않게) */
+function awaitOutfit(id) {
+  return new Promise((res) => {
+    const got = outfitLib.image(id, () => res(outfitLib.image(id)));
+    if (got) res(got);
+  });
+}
+
+function section(title, hint) {
+  const h = document.createElement('h2');
+  h.textContent = title;
+  if (hint) {
+    const s = document.createElement('span');
+    s.textContent = hint;
+    h.append(s);
+  }
+  out.append(h);
+  const row = document.createElement('div');
+  row.className = 'row';
+  out.append(row);
+  return row;
+}
+
+/** 한 칸 렌더. state 는 DEFAULTS 위에 덮어쓴다. */
+function tile(row, { label, img, result, state, expect = 'detect' }) {
+  const wrap = document.createElement('div');
+  wrap.className = 'tile';
+  const canvas = document.createElement('canvas');
+  const ar = img.naturalWidth / img.naturalHeight;
+  canvas.height = TILE_H;
+  canvas.width = Math.round(TILE_H * ar);
+  wrap.append(canvas);
+
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const s = { ...DEFAULTS, ...state };
+  let scene;
+  let error = null;
+  try {
+    scene = renderScene(ctx, {
+      sourceEl: img,
+      result,
+      w: canvas.width,
+      h: canvas.height,
+      state: s,
+      mirror: false,
+      compositor,
+      outfitLib,
+      poseConnections: pose.connections,
+    });
+  } catch (err) {
+    error = err;
+  }
+
+  const cap = document.createElement('div');
+  cap.className = 'cap';
+  const b = document.createElement('b');
+  b.textContent = label;
+  cap.append(b);
+
+  const badge = document.createElement('span');
+  badge.className = 'badge';
+  if (error) {
+    badge.className += ' bad';
+    badge.textContent = 'THROW';
+    failed++;
+    note(`${label} — 렌더 예외: ${error.message}`, true);
+  } else if (expect === 'detect' && !scene.frame) {
+    badge.className += ' bad';
+    badge.textContent = 'NO POSE';
+    failed++;
+    note(`${label} — 사람 미감지`, true);
+  } else if (expect === 'photo' && !scene.photoDrawn) {
+    badge.className += ' bad';
+    badge.textContent = 'FALLBACK';
+    failed++;
+    note(`${label} — 실사 의상 미적용(도식 대체)`, true);
+  } else if (expect === 'mask' && !scene.backgroundApplied) {
+    badge.className += ' bad';
+    badge.textContent = 'NO MASK';
+    failed++;
+    note(`${label} — 배경 교체 실패`, true);
+  } else {
+    badge.className += ' ok';
+    badge.textContent = scene.mismatch ? scene.mismatch.toUpperCase() : 'OK';
+    if (scene.mismatch) badge.className = 'badge warn';
+    passed++;
+  }
+  cap.append(badge);
+  wrap.append(cap);
+  row.append(wrap);
+  return scene;
+}
+
+
+/**
+ * 페이지에 그려진 타일들을 DOM 배치 그대로 한 장의 캔버스로 합성해
+ * 개발 서버에 저장한다. 스크롤 캡처보다 안정적이고 전체를 한 번에 볼 수 있다.
+ */
+async function saveContactSheet(name) {
+  const outRect = out.getBoundingClientRect();
+  // 라벨이 읽힐 만큼 키우되, 너무 큰 캔버스는 toBlob 이 null 을 돌려주므로 넉넉히 잡지 않는다.
+  const scale = 1.5;
+  const sheet = document.createElement('canvas');
+  sheet.width = Math.ceil(out.clientWidth * scale);
+  sheet.height = Math.ceil(out.scrollHeight * scale);
+  const c = sheet.getContext('2d');
+  c.scale(scale, scale);
+  c.fillStyle = '#08090c';
+  c.fillRect(0, 0, out.clientWidth, out.scrollHeight);
+
+  const at = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left - outRect.left, y: r.top - outRect.top, w: r.width, h: r.height };
+  };
+
+  // 섹션 제목
+  c.textBaseline = 'alphabetic';
+  for (const h of out.querySelectorAll('h2')) {
+    const p = at(h);
+    c.font = '640 13px Pretendard, system-ui, sans-serif';
+    c.fillStyle = '#e9edf3';
+    const main = h.firstChild?.textContent ?? '';
+    c.fillText(main, p.x, p.y + 12);
+    const hint = h.querySelector('span')?.textContent;
+    if (hint) {
+      const w = c.measureText(main).width;
+      c.font = '400 11.5px Pretendard, system-ui, sans-serif';
+      c.fillStyle = '#6d7684';
+      c.fillText(hint, p.x + w + 8, p.y + 12);
+    }
+    c.fillStyle = '#1d242e';
+    c.fillRect(p.x, p.y + p.h - 1, p.w, 1);
+  }
+
+  // 타일: 캔버스 + 캡션 + 배지
+  for (const tileEl of out.querySelectorAll('.tile')) {
+    const cv = tileEl.querySelector('canvas');
+    const p = at(cv);
+    c.save();
+    c.beginPath();
+    c.roundRect?.(p.x, p.y, p.w, p.h, 8);
+    if (c.roundRect) c.clip();
+    c.drawImage(cv, p.x, p.y, p.w, p.h);
+    c.restore();
+    c.strokeStyle = '#1d242e';
+    c.lineWidth = 1;
+    if (c.roundRect) {
+      c.beginPath();
+      c.roundRect(p.x + 0.5, p.y + 0.5, p.w - 1, p.h - 1, 8);
+      c.stroke();
+    }
+
+    const capEl = tileEl.querySelector('.cap');
+    const cp = at(capEl);
+    const label = capEl.querySelector('b')?.textContent ?? '';
+    const badgeEl = capEl.querySelector('.badge');
+    c.font = '580 10.5px Pretendard, system-ui, sans-serif';
+    c.fillStyle = '#e9edf3';
+    c.fillText(label, cp.x, cp.y + 10);
+    if (badgeEl) {
+      const bp = at(badgeEl);
+      const ok = badgeEl.classList.contains('ok');
+      const warn = badgeEl.classList.contains('warn');
+      c.fillStyle = ok ? 'rgba(95,211,141,0.18)' : warn ? 'rgba(255,179,64,0.18)' : 'rgba(244,119,107,0.2)';
+      if (c.roundRect) {
+        c.beginPath();
+        c.roundRect(bp.x, bp.y, bp.w, bp.h, 4);
+        c.fill();
+      } else {
+        c.fillRect(bp.x, bp.y, bp.w, bp.h);
+      }
+      c.fillStyle = ok ? '#5fd38d' : warn ? '#ffb340' : '#f4776b';
+      c.font = '600 9.5px ui-monospace, monospace';
+      c.fillText(badgeEl.textContent, bp.x + 4, bp.y + bp.h - 4);
+    }
+  }
+
+  const blob = await new Promise((res) => sheet.toBlob(res, 'image/png'));
+  if (!blob) return `합성 실패: 캔버스 ${sheet.width}x${sheet.height} 가 너무 큽니다`;
+  try {
+    const r = await fetch(`/__snapshot?name=${encodeURIComponent(name)}`, { method: 'POST', body: blob });
+    return r.ok ? await r.text() : `저장 실패 ${r.status}`;
+  } catch (err) {
+    return `저장 실패 ${err}`;
+  }
+}
+
+(async function run() {
+  note('의상 매니페스트 로드');
+  await outfitLib.load();
+  const outfits = outfitLib.outfits();
+  note(`의상 세트 ${outfits.length}개`);
+  if (!outfits.length) note('매니페스트가 비었다 — tools/prep-outfits.py 실행 필요', true);
+
+  note('샘플 사진 로드');
+  const images = {};
+  for (const s of SAMPLES) images[s.id] = await loadImage(sampleSrc(s.id));
+
+  note('의상 이미지 프리로드');
+  await Promise.all(outfits.map((o) => awaitOutfit(o.id)));
+
+  note('포즈 모델 로드 (표준 + 마스크)');
+  await pose.load('full', { mode: 'IMAGE', segmentation: true });
+
+  const results = {};
+  for (const s of SAMPLES) {
+    results[s.id] = pose.detectImage(images[s.id]);
+    const n = results[s.id]?.pose?.length ?? 0;
+    note(`${s.label}: 관절 ${n}점`, n === 0);
+  }
+
+  /* 1. 실사 의상 8세트 — 정면 서 있는 자세 */
+  {
+    const row = section('실사 의상 8세트', '스튜디오 정면 · 배경 원본 · 뼈대 끔');
+    for (const o of outfits) {
+      tile(row, {
+        label: o.label,
+        img: images['studio-standing'],
+        result: results['studio-standing'],
+        state: {
+          wardrobe: 'photo', outfitId: o.id,
+          showSkeleton: false, background: 'none',
+        },
+        expect: 'photo',
+      });
+    }
+  }
+
+  /* 2. 같은 세트를 여러 자세에 */
+  {
+    const row = section('자세별 정합', '화이트 티 + 청바지 · 팔/다리 자세가 다른 5장');
+    for (const s of SAMPLES) {
+      tile(row, {
+        label: sampleById(s.id).label,
+        img: images[s.id],
+        result: results[s.id],
+        state: {
+          wardrobe: 'photo', outfitId: 'white-tee-jeans',
+          showSkeleton: false, background: 'none',
+        },
+        expect: 'photo',
+      });
+    }
+  }
+
+  /* 3. 배경 교체 (세그멘테이션 마스크) */
+  {
+    const row = section('배경 교체', '인물 세그멘테이션으로 오려내고 배경만 바꾼다');
+    const modes = [
+      ['none', '원본', 'detect'],
+      ['studio', '스튜디오', 'mask'],
+      ['gradient', '그라디언트', 'mask'],
+      ['solid', '단색', 'mask'],
+      ['blur', '블러', 'mask'],
+      ['grid', '격자', 'mask'],
+    ];
+    for (const [mode, label, expect] of modes) {
+      tile(row, {
+        label,
+        img: images['studio-standing'],
+        result: results['studio-standing'],
+        state: {
+          wardrobe: 'photo', outfitId: 'navy-blazer-slacks',
+          showSkeleton: false, background: mode, bgColor: '#1c2740',
+        },
+        expect,
+      });
+    }
+  }
+
+  /* 4. 도식 의상 (관절을 따라가는 절차적 렌더) */
+  {
+    const row = section('도식 의상', '관절 체인을 따라 그리므로 팔/다리 자세를 따라간다');
+    const cases = [
+      { label: '티셔츠 + 청바지', st: { top: 'tshirt', bottom: 'jeans', pattern: 'denim' } },
+      { label: '후디 + 슬랙스', st: { top: 'hoodie', bottom: 'slacks' } },
+      { label: '블레이저 + 슬랙스', st: { top: 'blazer', bottom: 'slacks' } },
+      { label: '저고리 + 치마', st: { top: 'jeogori', bottom: 'chima' } },
+      { label: '원피스', st: { top: 'none', bottom: 'none', onepiece: 'dress' } },
+      { label: '롱드레스', st: { top: 'none', bottom: 'none', onepiece: 'gown' } },
+      { label: '체크 + 볼캡', st: { top: 'longsleeve', bottom: 'shorts', pattern: 'check', accessory: 'cap' } },
+      { label: '나시 + 선글라스', st: { top: 'tank', bottom: 'skirt', accessory: 'glasses' } },
+    ];
+    for (const c of cases) {
+      tile(row, {
+        label: c.label,
+        img: images['studio-standing'],
+        result: results['studio-standing'],
+        state: { wardrobe: 'draw', showSkeleton: false, background: 'none', ...c.st },
+      });
+    }
+  }
+
+  /* 5. 팔 올린 자세에서 도식 의상이 더 잘 맞는지 */
+  {
+    const row = section('도식 의상 · 팔 올린 자세', '실사는 아핀이라 못 따라가지만 도식은 따라간다');
+    for (const id of ['arms-up', 'dress-pose']) {
+      tile(row, {
+        label: `${sampleById(id).label} · 실사`,
+        img: images[id], result: results[id],
+        state: { wardrobe: 'photo', outfitId: 'white-tee-jeans', showSkeleton: false, background: 'none' },
+        expect: 'photo',
+      });
+      tile(row, {
+        label: `${sampleById(id).label} · 도식`,
+        img: images[id], result: results[id],
+        state: { wardrobe: 'draw', top: 'longsleeve', bottom: 'jeans', pattern: 'denim', showSkeleton: false, background: 'none' },
+      });
+    }
+  }
+
+  /* 6. 관절 오버레이 — 표준(33점) */
+  {
+    const row = section('관절 오버레이 · 표준', '몸 관절 33점');
+    for (const id of ['studio-standing', 'outdoor-lean', 'arms-up']) {
+      tile(row, {
+        label: sampleById(id).label,
+        img: images[id], result: results[id],
+        state: { wardrobe: 'photo', outfitId: 'white-tee-jeans', showSkeleton: true, showAxes: true, background: 'none' },
+      });
+    }
+  }
+
+  /* 7. 얼굴+손 정밀도 — 마지막에 (모델 교체가 앞선 마스크를 무효화하지 않도록) */
+  {
+    note('얼굴+손 모델 로드 (13.7MB)');
+    await pose.load('holistic', { mode: 'IMAGE', segmentation: false });
+    const row = section('관절 오버레이 · 얼굴+손', '몸 33 + 얼굴 메시 478 + 양손 42 = 최대 553점');
+    for (const id of ['studio-standing', 'park-standing', 'outdoor-lean', 'arms-up']) {
+      const r = pose.detectImage(images[id]);
+      const pts = 33 + (r?.face?.length ?? 0) + (r?.handL?.length ?? 0) + (r?.handR?.length ?? 0);
+      note(`${sampleById(id).label}: ${pts}점 (얼굴 ${r?.face?.length ?? 0}, 손 ${(r?.handL?.length ?? 0) + (r?.handR?.length ?? 0)})`);
+      tile(row, {
+        label: `${sampleById(id).label} · ${pts}점`,
+        img: images[id], result: r,
+        state: { wardrobe: 'photo', outfitId: 'white-tee-jeans', showSkeleton: true, background: 'none' },
+      });
+    }
+  }
+
+  const head = failed === 0
+    ? `통과 ${passed} / 실패 0 — 모든 조합 정상`
+    : `통과 ${passed} / 실패 ${failed}`;
+  summary.textContent = `${head}\n\n${log.join('\n')}`;
+
+  // 콘택트시트를 test/snapshots/ 로 저장.
+  // 서버가 --allow-snapshot 없이 돌면 404 가 나므로 실패해도 테스트 결과에는 영향 없다.
+  const saved = await saveContactSheet('visual-sheet');
+  note(`콘택트시트: ${saved ?? '저장 안 됨'}`);
+  summary.textContent = `${head}\n\n${log.join('\n')}`;
+  document.title = `시각 테스트 · ${head}`;
+}()).catch((err) => {
+  summary.textContent = `테스트 실행 실패: ${err && err.stack || err}`;
+});
+</script>
+</body>
+</html>

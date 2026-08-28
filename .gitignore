@@ -5,3 +5,6 @@ assets/outfits/raw/
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# 시각 테스트가 만드는 콘택트시트 (재생성 가능)
+test/snapshots/

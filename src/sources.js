@@ -28,11 +28,9 @@ export const SAMPLES = [
 
 export const sampleById = (id) => SAMPLES.find((x) => x.id === id) ?? SAMPLES[0];
 
-export const SAMPLE_DIR = './assets/samples/';
-export const sampleSrc = (id) => {
-  const s = SAMPLES.find((x) => x.id === id) ?? SAMPLES[0];
-  return SAMPLE_DIR + s.file;
-};
+// 이 모듈 위치 기준. 문서 경로가 달라도 (예: /test/*.html) 그대로 동작한다.
+const SAMPLE_BASE = new URL('../assets/samples/', import.meta.url);
+export const sampleSrc = (id) => new URL(sampleById(id).file, SAMPLE_BASE).href;
 
 function loadImage(src) {
   return new Promise((resolve, reject) => {

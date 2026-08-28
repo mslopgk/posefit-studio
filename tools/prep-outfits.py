@@ -39,7 +39,7 @@ META = {
     'navy-blazer-slacks':  ('네이비 블레이저 정장', 0.98, 0.69),
     'trench-knit-denim':   ('트렌치 + 와이드 데님', 0.98, 0.74),
     'hanbok':              ('한복 한 벌',           0.95, 0.78),
-    'black-dress':         ('블랙 원피스',          0.62, 0.62),
+    'black-dress':         ('블랙 원피스',          0.80, 0.62),
     'linen-summer':        ('리넨 셔츠 + 반바지',   0.48, 0.72),
     'burgundy-tracksuit':  ('버건디 트랙수트',      0.98, 0.72),
 }

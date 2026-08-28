@@ -5,11 +5,11 @@
 import { createStore } from './state.js';
 import { PoseEngine, modelSizeLabel, PRECISION_BY_ID } from './pose.js';
 import { SourceManager, sampleById } from './sources.js';
-import { buildFrame, frameConfidence } from './render/frame.js';
-import { drawSkeleton, drawAxes, drawFine, landmarkCount } from './render/skeleton.js';
+import { landmarkCount } from './render/skeleton.js';
 import { createCompositor, BACKGROUND_BY_ID } from './render/background.js';
-import { drawOutfit, needsLegs } from './render/garments/index.js';
-import { createOutfitLibrary, drawPhotoOutfit, poseMismatch } from './render/outfitImage.js';
+import { needsLegs } from './render/garments/index.js';
+import { createOutfitLibrary } from './render/outfitImage.js';
+import { renderScene } from './render/scene.js';
 import { buildPanel } from './ui/panel.js';
 
 const MAX_EDGE = 900; // 캔버스 최대 변 길이 (렌더 비용 상한)
@@ -161,73 +161,40 @@ function drawFrame(result) {
   const s = store.get();
   const w = dom.canvas.width;
   const h = dom.canvas.height;
-  const landmarks = result?.pose ?? null;
-  const mask = result?.mask ?? null;
 
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, w, h);
-
-  const flip = s.mirror && source.isVideo;
-  if (flip) {
-    ctx.translate(w, 0);
-    ctx.scale(-1, 1);
-  }
-
-  compositor.draw(ctx, {
-    source: source.element,
-    mask,
-    mode: s.background,
-    color: s.bgColor,
+  const scene = renderScene(ctx, {
+    sourceEl: source.element,
+    result,
     w,
     h,
+    state: s,
+    mirror: s.mirror && source.isVideo,
+    compositor,
+    outfitLib,
+    poseConnections: pose.connections,
+    onOutfitReady: () => { app.dirty = true; },
   });
 
-  const f = landmarks ? buildFrame(landmarks, w, h, 0.4, result) : null;
+  const f = scene.frame;
   app.detected = !!f;
-  app.confidence = landmarks ? frameConfidence(landmarks) : 0;
+  app.confidence = scene.confidence;
 
-  let photoDrawn = false;
-  if (f) {
-    if (s.showGarment) {
-      if (s.wardrobe === 'photo') {
-        const spec = outfitLib.byId(s.outfitId);
-        const img = outfitLib.image(s.outfitId, () => { app.dirty = true; });
-        photoDrawn = drawPhotoOutfit(ctx, f, spec, img, { fit: s.fit });
-        // 이미지가 아직 안 왔으면 도식 의상으로 자리를 채운다 (깜빡임 방지)
-        if (!photoDrawn) drawOutfit(ctx, f, s);
-      } else {
-        drawOutfit(ctx, f, s);
-      }
-    }
-    if (s.showSkeleton) {
-      drawSkeleton(ctx, f);
-      drawFine(ctx, f, pose.connections);
-    }
-    if (s.showAxes) drawAxes(ctx, f);
-  }
-
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-
-  // 상태 칩 / HUD
+  // 상태 칩
   if (app.detected) {
     const pct = Math.round(app.confidence * 100);
-    const pts = landmarkCount(f);
-    setChip(dom.chipDetect, `감지 ${pct}% · ${pts}점`, 'ok', 'dot--ok');
+    setChip(dom.chipDetect, `감지 ${pct}% · ${landmarkCount(f)}점`, 'ok', 'dot--ok');
     if (dom.overlayEmpty.dataset.open === 'true') openOverlay(null);
   } else if (app.ready) {
     setChip(dom.chipDetect, '사람 미감지', 'bad', 'dot--bad');
     if (dom.overlayError.dataset.open !== 'true') openOverlay('overlayEmpty');
   }
 
+  // HUD
   dom.hud.dataset.open = 'true';
   const legHint = f && needsLegs(s) && !f.hasLegs() ? ' · 하체 미인식' : '';
   const fine = f && (f.face || f.handL || f.handR) ? ' · 얼굴/손' : '';
-  let poseHint = '';
-  if (f && photoDrawn) {
-    const m = poseMismatch(f);
-    if (m === 'arms') poseHint = ' · 팔 내리면 더 잘 맞음';
-    else if (m === 'legs') poseHint = ' · 다리 모으면 더 잘 맞음';
-  }
+  const poseHint = scene.mismatch === 'arms' ? ' · 팔 내리면 더 잘 맞음'
+    : scene.mismatch === 'legs' ? ' · 다리 모으면 더 잘 맞음' : '';
   dom.hud.textContent = `${w}×${h} · ${source.label}${legHint}${fine}${poseHint}`;
 }
 

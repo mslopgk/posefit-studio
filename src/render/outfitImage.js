@@ -12,8 +12,11 @@ import { add, sub, mul, dist } from './geom.js';
 import { gw, spine } from './garments/cloth.js';
 import { LM } from './frame.js';
 
-const MANIFEST_URL = './assets/outfits/manifest.json';
-const IMAGE_DIR = './assets/outfits/';
+// 문서(HTML) 위치가 아니라 이 모듈 위치를 기준으로 해석한다.
+// 그렇지 않으면 /test/visual.html 처럼 다른 경로의 페이지에서 임포트할 때 404 가 난다.
+const ASSET_BASE = new URL('../../assets/outfits/', import.meta.url);
+const MANIFEST_URL = new URL('manifest.json', ASSET_BASE).href;
+const outfitUrl = (file) => new URL(file, ASSET_BASE).href;
 
 /** 매니페스트 + 이미지 지연 로딩 캐시 */
 export function createOutfitLibrary() {
@@ -66,11 +69,17 @@ export function createOutfitLibrary() {
       images.set(id, 'error');
       console.warn('의상 이미지를 불러오지 못했습니다', id);
     };
-    img.src = IMAGE_DIR + spec.file;
+    img.src = outfitUrl(spec.file);
     return null;
   }
 
-  return { load, outfits, byId, image, thumbUrl: (id) => IMAGE_DIR + (byId(id)?.file ?? '') };
+  return {
+    load, outfits, byId, image,
+    thumbUrl: (id) => {
+      const spec = byId(id);
+      return spec ? outfitUrl(spec.file) : '';
+    },
+  };
 }
 
 /**

@@ -71,12 +71,27 @@ test/geom.test.mjs          좌표 계산 단위 테스트 (node --test)
 
 ## 테스트
 
+**단위 테스트** — 좌표 계산(리본 폭, 체인 자르기·재샘플, 몸 좌표계, 색 변환)은
+전부 순수 함수로 빼서 node 에서 검증한다.
+
 ```bash
 node --test test/geom.test.mjs      # 19개
 ```
 
-렌더링은 브라우저가 필요하지만, 좌표 계산(리본 폭, 체인 자르기·재샘플, 몸 좌표계,
-색 변환)은 전부 순수 함수로 빼서 node 에서 검증한다.
+**시각 테스트** — 조합 38가지를 실제 렌더 경로(`src/render/scene.js`)로 한 번에
+그려서 눈으로 확인한다. 앱과 같은 함수를 호출하므로 테스트 화면과 실제 화면이
+어긋날 수 없다.
+
+```bash
+python tools/serve.py --allow-snapshot
+# http://localhost:8777/test/visual.html 접속
+```
+
+- 실사 의상 8세트 / 자세 5종 / 배경 6종 / 도식 의상 8조합 / 관절 오버레이 2종
+- 각 칸에 `OK`·`FALLBACK`·`NO POSE`·`NO MASK`·`THROW` 배지가 붙고 상단에 집계가 나온다
+- `ARMS`·`LEGS` 배지는 실패가 아니라 "이 자세는 실사 정합이 어긋난다"는 경고다
+- `--allow-snapshot` 을 주면 전체를 한 장으로 합성해 `test/snapshots/visual-sheet.png` 로
+  저장한다. 파일을 쓰는 기능이라 기본은 꺼져 있고, 프록시·터널을 거친 요청은 거부한다.
 
 ## 의상 세트를 새로 만들려면
 
