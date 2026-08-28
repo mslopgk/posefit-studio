@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>포즈핏 스튜디오 · 관절 인식 가상 피팅</title>
+<meta name="description" content="웹캠이나 사진 속 사람의 관절을 인식해 옷을 입혀 보는 브라우저 가상 피팅 도구." />
+<meta name="color-scheme" content="dark" />
+<link rel="stylesheet" href="./styles/app.css" />
+<link rel="preload" href="./assets/fonts/PretendardVariable.woff2" as="font" type="font/woff2" crossorigin />
+</head>
+<body>
+<div class="app">
+
+  <header class="masthead">
+    <div class="brand">
+      <svg class="brand__mark" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="4.6" r="2.6" />
+        <path d="M12 7.6v6.2M12 8.8 6.4 11M12 8.8 17.6 11M12 13.8 8.2 20.4M12 13.8l3.8 6.6" />
+      </svg>
+      <div class="brand__text">
+        <strong>포즈핏 스튜디오</strong>
+        <span>관절 인식 가상 피팅</span>
+      </div>
+    </div>
+
+    <div class="chips" role="status" aria-live="polite">
+      <span class="chip" id="chip-model"><i class="dot dot--wait"></i>모델 로딩중</span>
+      <span class="chip" id="chip-detect">대기</span>
+      <span class="chip chip--num" id="chip-fps">-- fps</span>
+    </div>
+
+    <div class="masthead__actions">
+      <button class="btn btn--ghost" id="btn-reset" type="button">설정 초기화</button>
+      <button class="btn btn--accent" id="btn-capture" type="button">사진 저장</button>
+    </div>
+  </header>
+
+  <main class="body">
+    <section class="stage" aria-label="피팅 화면">
+      <div class="viewport" id="viewport">
+        <canvas id="canvas" width="760" height="1138"></canvas>
+
+        <div class="overlay" id="overlay-loading" data-open="true">
+          <div class="overlay__card">
+            <div class="skel skel--frame"></div>
+            <p class="overlay__title">포즈 모델을 불러오는 중</p>
+            <p class="overlay__body">MediaPipe Pose Landmarker (약 9MB)를 처음 한 번만 내려받습니다.</p>
+          </div>
+        </div>
+
+        <div class="overlay" id="overlay-empty">
+          <div class="overlay__card">
+            <p class="overlay__title">사람을 찾지 못했습니다</p>
+            <p class="overlay__body">상체와 하체가 함께 보이도록 카메라에서 한두 걸음 물러나거나, 다른 샘플 사진을 선택해 보세요.</p>
+          </div>
+        </div>
+
+        <div class="overlay" id="overlay-error">
+          <div class="overlay__card">
+            <p class="overlay__title" id="error-title">문제가 발생했습니다</p>
+            <p class="overlay__body" id="error-body"></p>
+            <button class="btn btn--accent" id="btn-retry" type="button">다시 시도</button>
+          </div>
+        </div>
+
+        <div class="hud" id="hud"></div>
+      </div>
+
+      <p class="stage__note" id="stage-note"></p>
+    </section>
+
+    <aside class="panel" id="panel" aria-label="옵션">
+      <!-- 옵션 UI는 src/ui/panel.js 가 스키마에서 생성합니다 -->
+    </aside>
+  </main>
+</div>
+
+<video id="video" playsinline muted hidden></video>
+<input id="file" type="file" accept="image/*" hidden />
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
