@@ -3,9 +3,12 @@
 웹캠이나 사진 속 사람의 **관절을 인식해서 옷을 입혀 보는** 브라우저 앱.
 빌드 도구 없이 ES 모듈만 쓰므로 정적 서버만 있으면 바로 돌아간다.
 
-![구성](assets/outfits/white-tee-jeans.webp)
+### ▶ 바로 써 보기 — **https://mslopgk.github.io/posefit-studio/**
 
-## 실행
+https 로 열리므로 웹캠도 바로 동작한다. 설치·서버·회원가입 없이 브라우저만 있으면 된다.
+모든 추론은 접속한 기기 안에서 돌고 영상·사진은 어디로도 전송되지 않는다.
+
+## 실행 (로컬 개발)
 
 ```bash
 python tools/serve.py            # http://localhost:8777
