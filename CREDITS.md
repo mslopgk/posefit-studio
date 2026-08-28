@@ -15,7 +15,9 @@ CC BY-SA 4.0 이미지를 다른 곳에 다시 쓸 때는 저작자 표시와 �
 
 # 폰트
 
-- `assets/fonts/PretendardVariable.woff2` — [Pretendard](https://github.com/orioncactus/pretendard) v1.3.9, SIL Open Font License 1.1, © 길형진(orioncactus)
+- `assets/fonts/PretendardVariable.woff2` — [Pretendard](https://github.com/orioncactus/pretendard) v1.3.9,
+  SIL Open Font License 1.1, © 2021 Kil Hyung-jin. 라이선스 전문은
+  [`assets/fonts/Pretendard-OFL.txt`](assets/fonts/Pretendard-OFL.txt) 에 함께 배포합니다.
 
 # 라이브러리 (CDN 런타임 로드)
 
